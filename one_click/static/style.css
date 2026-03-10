@@ -1,0 +1,63 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap');
+#root{
+}
+:root{
+  --bg:#041025; /* dark navy */
+  --card:#07182a;
+  --muted:#9fb6c9;
+  --accent:#2dd4ff; /* electric blue */
+  --accent-2:#5eead4; /* soft cyan */
+  --glass: rgba(45,212,255,0.03);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial;
+  background:linear-gradient(180deg,var(--bg),#07101a);
+  color:#e6eef6;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+.wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px}
+.card{width:980px;max-width:96%;background:linear-gradient(180deg,var(--card),#05111a);border-radius:12px;padding:28px;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+.header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.logo{width:52px;height:52px;background:linear-gradient(135deg,var(--accent),var(--accent-2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#00120a}
+.title{font-size:20px;font-weight:700}
+.subtitle{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:360px 1fr;gap:20px}
+.panel{background:var(--glass);padding:16px;border-radius:10px;border:1px solid rgba(255,255,255,0.02)}
+.upload-zone{position:relative;height:260px;border:1px dashed rgba(255,255,255,0.06);border-radius:8px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:12px;transition:all .15s}
+.upload-zone.drag{background:rgba(255,255,255,0.02);transform:scale(1.01)}
+.btn{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#00120a;padding:10px 14px;border-radius:8px;border:none;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(45,212,255,0.08)}
+.muted{color:var(--muted);font-size:13px}
+.file-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;margin:0;padding:0}
+.result{display:flex;flex-direction:column;gap:12px}
+.thumb{width:100%;border-radius:8px;object-fit:cover;max-height:240px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:rgba(45,212,255,0.03);padding:6px 10px;border-radius:999px;font-weight:600;color:var(--accent);border:1px solid rgba(45,212,255,0.06)}
+.score{display:flex;align-items:center;gap:16px}
+.score .value{font-size:42px;font-weight:800;color:var(--accent)}
+.score .label{color:var(--muted);font-size:13px}
+.small{font-size:13px;color:var(--muted)}
+.footer{margin-top:18px;text-align:right;color:var(--muted);font-size:12px}
+/* Login page styles */
+.login-card{max-width:520px;padding:28px}
+.login-header{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.login-header .title{font-size:20px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tab{flex:1;padding:10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.02);color:var(--muted);cursor:pointer}
+.tab.active{background:linear-gradient(90deg,var(--accent)10%,transparent 120%);color:#001826;font-weight:600}
+.form input{width:100%;padding:10px;margin-bottom:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--muted)}
+.slider{width:100%;height:60px;display:flex;align-items:center}
+.slider-track{position:relative;width:100%;height:44px;border-radius:28px;background:rgba(255,255,255,0.03);overflow:hidden}
+.slider-fill{position:absolute;left:0;top:0;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width 120ms}
+.slider-handle{position:absolute;left:0;top:50%;transform:translateY(-50%);width:56px;height:56px;background:#001826;color:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;box-shadow:0 6px 20px rgba(8,24,48,0.6)}
+.small.muted{color:var(--muted)}
+.foot{margin-top:12px;text-align:center}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.thumb{max-height:200px}}
+
+/* subtle neon outlines */
+.panel{box-shadow:0 8px 30px rgba(0,0,0,0.6);border:1px solid rgba(45,212,255,0.03)}
+.upload-zone{border-radius:8px;outline:1px solid transparent}
+.upload-zone.drag{box-shadow:0 10px 30px rgba(45,212,255,0.06);outline:1px solid rgba(45,212,255,0.06)}

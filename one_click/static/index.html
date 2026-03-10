@@ -1,0 +1,198 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>one click — upload</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <div class="header">
+          <div class="logo">OC</div>
+          <div>
+            <div class="title">one click</div>
+            <div class="subtitle">Upload a video or photo to generate hashtags, thumbnail and virality analysis</div>
+          </div>
+        </div>
+
+        <div class="grid">
+            <div class="panel">
+            <div id="uploadZone" class="upload-zone">
+              <div style="font-weight:700;font-size:18px">Drag & drop or click to upload (video or photo)</div>
+              <div class="muted">Supports video and image formats. Max size depends on your browser.</div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button id="pickBtn" class="btn" type="button">Choose file</button>
+                <button id="camBtn" class="btn" type="button" style="background:transparent;border:1px solid rgba(45,212,255,0.12);color:var(--accent)">Use Camera</button>
+              </div>
+              <input id="file" class="file-input" type="file" accept="video/*,image/*" />
+              <div id="cameraArea" style="display:none;margin-top:10px">
+                <video id="camPreview" autoplay muted playsinline style="width:100%;border-radius:8px;background:#000"></video>
+                <div style="display:flex;gap:8px;margin-top:8px">
+                  <button id="startRec" class="btn" type="button">Start</button>
+                  <button id="stopRec" class="btn" type="button" disabled>Stop</button>
+                  <div id="recStatus" class="small" style="align-self:center">Idle</div>
+                </div>
+              </div>
+              <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+                <input id="langs" type="text" placeholder="langs (comma-separated, e.g. en,es,fr)" style="flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--muted)" />
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:10px">
+              <div class="small">Uploaded files saved to /static/uploads</div>
+              <label style="margin-left:auto;display:flex;gap:8px;align-items:center"><input id="boost" type="checkbox" /> <span class="small">Boost for virality</span></label>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div id="result" class="result">
+              <div class="small">No results yet — upload a video to analyze.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer">Prototype — replace heuristics with ML models for production</div>
+      </div>
+    </div>
+
+    <script>
+      const uploadZone = document.getElementById('uploadZone');
+      const fileInput = document.getElementById('file');
+      const pickBtn = document.getElementById('pickBtn');
+      const result = document.getElementById('result');
+
+      pickBtn.addEventListener('click', ()=> fileInput.click());
+      // allow clicking anywhere in the upload zone to open the file picker
+      uploadZone.addEventListener('click', (e)=>{
+        // ignore clicks that originate from drag/drop interactions
+        if(e.target === uploadZone || e.target === pickBtn) fileInput.click();
+      });
+      const boostCheckbox = document.getElementById('boost');
+      ['dragenter','dragover'].forEach(ev=> uploadZone.addEventListener(ev, (e)=>{ e.preventDefault(); uploadZone.classList.add('drag')}));
+      ['dragleave','drop'].forEach(ev=> uploadZone.addEventListener(ev, (e)=>{ e.preventDefault(); uploadZone.classList.remove('drag')}));
+      uploadZone.addEventListener('drop', async (e)=>{ if(e.dataTransfer.files.length) await submitFile(e.dataTransfer.files[0]); });
+      fileInput.addEventListener('change', async (e)=>{ if(e.target.files.length) await submitFile(e.target.files[0]); });
+
+      async function submitFile(file){
+        result.innerHTML = '<div class="small">Uploading…</div>';
+        const fd = new FormData(); fd.append('file', file);
+        if(boostCheckbox && boostCheckbox.checked) fd.append('boost', '1');
+        const langsVal = document.getElementById('langs')?.value || '';
+        if(langsVal) fd.append('langs', langsVal);
+        try{
+          const res = await fetch('/upload', {method:'POST', body: fd});
+          const data = await res.json();
+          if(data.error){ result.innerHTML = `<div class="small">Error: ${data.error}</div>`; return }
+          // backend runs processing in background; poll for result
+          result.innerHTML = `<div class="small">Processing (id: ${data.id}) — polling for results…</div>`;
+          await pollAnalysis(data.id);
+        }catch(err){ result.innerHTML = `<div class="small">Network error: ${err.message}</div>` }
+      }
+
+      async function pollAnalysis(id){
+        try{
+          const res = await fetch(`/analysis/${id}`);
+          if(res.status === 404){ result.innerHTML = '<div class="small">Analysis not found</div>'; return }
+          const data = await res.json();
+          if(data.status === 'processing'){
+            result.innerHTML = `<div class="small">Processing… (${id})</div>`;
+            setTimeout(()=> pollAnalysis(id), 1200);
+            return;
+          }
+          if(data.status === 'failed'){
+            const err = (data.meta && data.meta.error) ? data.meta.error : 'Processing failed';
+            result.innerHTML = `<div class="small">Error: ${err}</div>`;
+            return;
+          }
+          // done
+          renderResult(data);
+        }catch(err){ result.innerHTML = `<div class="small">Poll error: ${err.message}</div>` }
+      }
+
+      // --- Camera capture & recording ---
+      const camBtn = document.getElementById('camBtn');
+      const cameraArea = document.getElementById('cameraArea');
+      const camPreview = document.getElementById('camPreview');
+      const startRec = document.getElementById('startRec');
+      const stopRec = document.getElementById('stopRec');
+      const recStatus = document.getElementById('recStatus');
+      let mediaStream = null;
+      let recorder = null;
+      let recordedChunks = [];
+
+      camBtn.addEventListener('click', async ()=>{
+        if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+          alert('Camera not supported in this browser.');
+          return;
+        }
+        try{
+          mediaStream = await navigator.mediaDevices.getUserMedia({video:true,audio:true});
+          camPreview.srcObject = mediaStream;
+          cameraArea.style.display = 'block';
+          camBtn.disabled = true;
+        }catch(err){ alert('Could not access camera: '+err.message) }
+      });
+
+      startRec.addEventListener('click', ()=>{
+        if(!mediaStream){ alert('Enable camera first'); return }
+        recordedChunks = [];
+        try{
+          recorder = new MediaRecorder(mediaStream, {mimeType: 'video/webm;codecs=vp9'});
+        }catch(e){
+          recorder = new MediaRecorder(mediaStream);
+        }
+        recorder.ondataavailable = (ev)=>{ if(ev.data && ev.data.size) recordedChunks.push(ev.data) };
+        recorder.onstop = async ()=>{
+          const blob = new Blob(recordedChunks, {type:'video/webm'});
+          const file = new File([blob], `camera_${Date.now()}.webm`, {type:blob.type});
+          recStatus.innerText = 'Uploading...';
+          await submitFile(file);
+          recStatus.innerText = 'Idle';
+        };
+        recorder.start();
+        startRec.disabled = true; stopRec.disabled = false; recStatus.innerText = 'Recording...';
+      });
+
+      stopRec.addEventListener('click', ()=>{
+        if(recorder && recorder.state === 'recording') recorder.stop();
+        startRec.disabled = false; stopRec.disabled = true; recStatus.innerText = 'Processing...';
+      });
+
+      function renderResult(data){
+        const chips = data.hashtags.map(t=>`<div class="chip">${t}</div>`).join('');
+        const thumb = `<img class="thumb" src='${data.thumbnail_url}' alt='thumbnail' />`;
+        const scoreColor = data.virality_score >= 70 ? '#2dd4ff' : (data.virality_score >= 40 ? '#5eead4' : '#ff6b6b');
+          const thumbUrl = data.thumbnail_url || data.thumbnail || '';
+          const thumb = thumbUrl ? `<img class="thumb" src='${thumbUrl}' alt='thumbnail' />` : '';
+          const score = (typeof data.virality_score === 'number') ? data.virality_score : (data.virality_score ? Number(data.virality_score) : 0);
+          const scoreColor = score >= 70 ? '#2dd4ff' : (score >= 40 ? '#5eead4' : '#ff6b6b');
+        // handle hashtags object (multi-language) or array
+        let hashtagsHtml = '';
+          if(Array.isArray(data.hashtags)){
+            hashtagsHtml = `<div class="chips" style="margin-top:8px">${data.hashtags.map(t=>`<div class=\"chip\">${t}</div>`).join('')}</div>`;
+          } else if(data.hashtags && typeof data.hashtags === 'object'){
+          // render per-language sections
+          for(const [lang, tags] of Object.entries(data.hashtags)){
+            const tagHtml = (Array.isArray(tags)? tags.map(t=>`<div class=\\"chip\\">${t}</div>`).join('') : '');
+            hashtagsHtml += `<div style="margin-top:6px"><div class=\"small\">${lang.toUpperCase()}</div><div class=\"chips\">${tagHtml}</div></div>`;
+          }
+        }
+        const html = `
+          <div class="score"><div>
+              <div class="value" style="color:${scoreColor}">${score.toFixed(1)}</div>
+            <div class="label">Virality Score</div>
+          </div><div style="flex:1">${thumb}</div></div>
+          <div style="margin-top:8px"><div class="small">Hashtags</div>${hashtagsHtml}</div>
+          <div style="margin-top:12px"><canvas id="chart" height="120"></canvas></div>
+          <div class="small" style="margin-top:8px">Duration: ${Math.round(data.meta.duration_seconds || 0)}s • Motion samples: ${data.graph.length || 0}</div>
+          <div class="small" style="margin-top:8px">Duration: ${Math.round((data.meta && data.meta.duration_seconds) || 0)}s • Motion samples: ${data.graph ? data.graph.length : 0}</div>
+        `;
+        result.innerHTML = html;
+        const ctx = document.getElementById('chart').getContext('2d');
+        new Chart(ctx, { type:'line', data:{ labels:data.graph.map((_,i)=>i+1), datasets:[{label:'Motion', data:data.graph, borderColor:'#2dd4ff', backgroundColor:'rgba(45,212,255,0.08)', fill:true, tension:0.3}] }, options:{responsive:true, scales:{y:{ticks:{color:'#9fb6c9'}} , x:{ticks:{color:'#9fb6c9'}}}, plugins:{legend:{labels:{color:'#9fb6c9'}}} });
+      }
+    </script>
+  </body>
+</html>

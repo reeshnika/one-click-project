@@ -1,0 +1,135 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>one click — login</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card login-card">
+        <div class="login-header">
+          <div class="logo">OC</div>
+          <div class="title">Creator Login</div>
+          <div class="muted">Drag the slider to the right to complete login / signup</div>
+        </div>
+
+        <div class="tabs">
+          <button id="tabRegister" class="tab active">Register</button>
+          <button id="tabLogin" class="tab">Login</button>
+        </div>
+
+        <div class="form" id="registerForm">
+          <input id="regName" placeholder="Creator name" />
+          <input id="regEmail" placeholder="Email" />
+          <input id="regPassword" type="password" placeholder="Password" />
+        </div>
+
+        <div class="form" id="loginForm" style="display:none">
+          <input id="loginEmail" placeholder="Email" />
+          <input id="loginPassword" type="password" placeholder="Password" />
+        </div>
+
+        <div style="margin-top:10px">
+          <div class="slider" id="slider">
+            <div class="slider-track" id="sliderTrack">
+              <div class="slider-fill" id="sliderFill"></div>
+              <div class="slider-handle" id="sliderHandle">»</div>
+            </div>
+          </div>
+          <div id="statusMsg" class="small muted" style="margin-top:8px">Slide to authenticate</div>
+        </div>
+
+        <div class="foot">
+          <a href="/">Back to Upload</a>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Tabs
+      const tabRegister = document.getElementById('tabRegister');
+      const tabLogin = document.getElementById('tabLogin');
+      const registerForm = document.getElementById('registerForm');
+      const loginForm = document.getElementById('loginForm');
+      tabRegister.addEventListener('click', ()=>{ tabRegister.classList.add('active'); tabLogin.classList.remove('active'); registerForm.style.display='block'; loginForm.style.display='none'; document.getElementById('statusMsg').innerText='Slide to create account' });
+      tabLogin.addEventListener('click', ()=>{ tabLogin.classList.add('active'); tabRegister.classList.remove('active'); registerForm.style.display='none'; loginForm.style.display='block'; document.getElementById('statusMsg').innerText='Slide to login' });
+
+      // Slider logic
+      const slider = document.getElementById('slider');
+      const handle = document.getElementById('sliderHandle');
+      const fill = document.getElementById('sliderFill');
+      const track = document.getElementById('sliderTrack');
+      const statusMsg = document.getElementById('statusMsg');
+      let dragging = false;
+      let startX = 0;
+
+      const resetSlider = ()=>{
+        handle.style.left = '0px';
+        fill.style.width = '0px';
+        dragging = false;
+      }
+
+      handle.addEventListener('pointerdown', (e)=>{
+        dragging = true; startX = e.clientX; handle.setPointerCapture(e.pointerId);
+      });
+      handle.addEventListener('pointerup', (e)=>{
+        if(!dragging) return; dragging=false; handle.releasePointerCapture(e.pointerId);
+        // determine threshold
+        const rect = track.getBoundingClientRect();
+        const handleX = parseFloat(handle.style.left || 0);
+        if(handleX + handle.offsetWidth >= rect.width * 0.78){
+          // complete
+          fill.style.width = rect.width + 'px';
+          handle.style.left = (rect.width - handle.offsetWidth) + 'px';
+          onSliderComplete();
+        }else{
+          // reset
+          resetSlider();
+        }
+      });
+      handle.addEventListener('pointermove', (e)=>{
+        if(!dragging) return;
+        const rect = track.getBoundingClientRect();
+        let dx = e.clientX - rect.left - (handle.offsetWidth/2);
+        dx = Math.max(0, Math.min(dx, rect.width - handle.offsetWidth));
+        handle.style.left = dx + 'px';
+        fill.style.width = (dx + handle.offsetWidth/2) + 'px';
+      });
+
+      async function onSliderComplete(){
+        statusMsg.innerText = 'Submitting...';
+        try{
+          if(tabRegister.classList.contains('active')){
+            const name = document.getElementById('regName').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const password = document.getElementById('regPassword').value;
+            if(!name || !email || !password){ statusMsg.innerText='Please fill all fields'; resetSlider(); return; }
+            const res = await fetch('/auth/register', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name,email,password})});
+            const j = await res.json();
+            if(j.error){ statusMsg.innerText = 'Error: '+j.error; resetSlider(); return; }
+            statusMsg.innerText = 'Account created — logged in';
+            setTimeout(()=> window.location.href='/', 900);
+          } else {
+            const email = document.getElementById('loginEmail').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            if(!email || !password){ statusMsg.innerText='Please fill email & password'; resetSlider(); return; }
+            const res = await fetch('/auth/login', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({email,password})});
+            const j = await res.json();
+            if(j.error){ statusMsg.innerText = 'Error: '+j.error; resetSlider(); return; }
+            statusMsg.innerText = 'Welcome, '+(j.user && j.user.name ? j.user.name : 'user');
+            setTimeout(()=> window.location.href='/', 700);
+          }
+        }catch(err){ statusMsg.innerText = 'Network error'; resetSlider(); }
+      }
+
+      // allow clicking the handle to nudge for accessibility (small movement)
+      handle.addEventListener('click', ()=>{
+        const rect = track.getBoundingClientRect();
+        handle.style.left = Math.min(rect.width - handle.offsetWidth, 16) + 'px';
+        fill.style.width = '24px';
+      });
+    </script>
+  </body>
+</html>
